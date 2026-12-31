@@ -1,5 +1,0 @@
-Supertonic 3 - text to speech
-Hak cipta Supertone Inc. Sumber: https://huggingface.co/Supertone/supertonic-3 (konversi int8 dari k2-fsa/sherpa-onnx).
-Bobot model: OpenRAIL-M, termasuk pembatasan pemakaian yang ikut berlaku bagi setiap pengguna dan penerima ulang: https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE
-Kode SDK: MIT, https://github.com/supertone-inc/supertonic
-Berkas di folder ini diubah bentuknya menjadi potongan base64 tanpa mengubah isi bobot.
