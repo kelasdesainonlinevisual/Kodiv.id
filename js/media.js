@@ -10,14 +10,16 @@ export const tokohSah = k => TOKOH[k] ? k : LAMA[k] || 'M1';
 export const EMOSI = {netral:{nama:'Natural dan informatif'},cerita:{nama:'Storytelling',lambat:1.08,noise:.75,pitch:.98,jeda:.48},semangat:{nama:'Semangat dan energik',lambat:.88,noise:.85,pitch:1.07,jeda:.18},tenang:{nama:'Tenang dan formal',lambat:1.16,noise:.5,pitch:.96,jeda:.5},tegas:{nama:'Tegas',lambat:1,noise:.4,pitch:.94,jeda:.36},haru:{nama:'Haru',lambat:1.24,noise:.75,pitch:.92,jeda:.62},ceria:{nama:'Ceria',lambat:.94,noise:.9,pitch:1.1,jeda:.22}};
 export const BAHASA = {id:'Bahasa Indonesia',en:'English',ar:'العربية'};
 export const MESIN = {hd:{nama:'VoiceStudio (Supertonic 3)',mb:204},ringan:{nama:'Ringan',mb:34}};
-let mesin = 'hd'; try{ mesin = localStorage.getItem('kodiv-mesin')==='ringan'?'ringan':'hd'; }catch{}
-export const mesinAktif = () => window.KODIV ? 'server' : mesin;
-export const pilihMesin = m => { mesin = m; try{ localStorage.setItem('kodiv-mesin',m); }catch{} };
+// HP memakai mesin Ringan sejak awal: unduhannya jauh lebih kecil dan memorinya cukup. Pilihan pengguna tetap diutamakan.
+const hp = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
+let mesin = hp?'ringan':'hd', hdGagal = false; try{ const p = localStorage.getItem('kodiv-mesin'); if (p==='ringan'||p==='hd') mesin = p; }catch{}
+export const mesinAktif = () => window.KODIV ? 'server' : hdGagal ? 'ringan' : mesin;
+export const pilihMesin = m => { mesin = m; hdGagal = false; try{ localStorage.setItem('kodiv-mesin',m); }catch{} };
 const W = {}; let no = 0, aktif = null; const tunggu = new Map();
 function pekerja(m){ if (W[m]) return W[m]; const w = W[m] = new Worker(new URL(m==='hd'?'./voice-hd-worker.js':'./voice-worker.js',import.meta.url),{type:'module'}), milik = () => [...tunggu].filter(([,t])=>t.m===m);
   w.onmessage = ({data:d}) => { if (d.muat!=null){ milik().forEach(([,t]) => t.maju?.(d.muat*.6,'Menyiapkan suara (sekali saja) '+Math.round(d.muat*100)+'%')); return; }
     const t = tunggu.get(d.id); if (!t) return; if (d.maju!=null) t.maju?.(d.maju,'Membacakan '+Math.round(d.maju*100)+'%'); if (d.pcm){ tunggu.delete(d.id); t.r({pcm:d.pcm,sr:d.sr}); } if (d.galat){ tunggu.delete(d.id); t.j(Error(d.galat)); } };
-  w.onerror = e => { e.preventDefault?.(); milik().forEach(([k,t]) => { tunggu.delete(k); t.j(Error('Mesin suara berhenti. Coba lagi, atau pilih mesin Ringan.')); }); w.terminate(); delete W[m]; };
+  w.onerror = e => { e.preventDefault?.(); milik().forEach(([k,t]) => { tunggu.delete(k); t.j(Error(e.message?'Mesin suara berhenti. Tutup tab lain, lalu coba lagi.':'File mesin suara belum terpasang di situs ini. Hubungi pengelola.')); }); w.terminate(); delete W[m]; };
   return w; }
 const cache = new Map();
 export const kunci = (teks,s) => [mesinAktif(),tokohSah(s.tokoh),s.emosi,s.cepat,s.bahasa||'id',teks].join('|');
@@ -25,7 +27,9 @@ export async function ucapkan(teks,s,maju){
   const k = kunci(teks,s); if (cache.has(k)) return cache.get(k); const m = mesinAktif(), tk = tokohSah(s.tokoh), E = EMOSI[s.emosi]||EMOSI.netral, bahasa = s.bahasa||'id', cepat = s.cepat||1, lambat = E.lambat||1, jeda = (E.jeda??.3)/cepat; let v;
   if (m==='server'){ const ac = new AbortController(); aktif = {batal:()=>ac.abort()}; maju?.(.1,'Mengirim naskah ke VoiceStudio'); const buf = await window.KODIV.suara({text:teks,voice:tk,language:bahasa,speed:+(cepat*1.05/lambat).toFixed(3),pause:+jeda.toFixed(2)},{signal:ac.signal,maju}); const b = await konteks().decodeAudioData(buf); v = {pcm:b.getChannelData(0).slice(),sr:b.sampleRate}; }
   else { if (m==='ringan'&&bahasa!=='id') throw Error('Mesin Ringan hanya untuk bahasa Indonesia. Pilih mesin VoiceStudio.'); const id = ++no, [p,f] = TOKOH[tk].r;
-    aktif = {batal:()=>W[m]?.postMessage({batal:id})}; v = await new Promise((r,j) => { tunggu.set(id,{r,j,maju,m}); pekerja(m).postMessage({id,teks,opsi:m==='hd'?{suara:tk,bahasa,cepat:cepat*1.05/lambat,jeda}:{pitch:p*(E.pitch||1),formant:f,lambat:lambat/cepat,noise:E.noise??.667,jeda}}); }); }
+    const jalan = mm => { aktif = {batal:()=>W[mm]?.postMessage({batal:id})}; return new Promise((r,j) => { tunggu.set(id,{r,j,maju,m:mm}); pekerja(mm).postMessage({id,teks,opsi:mm==='hd'?{suara:tk,bahasa,cepat:cepat*1.05/lambat,jeda}:{pitch:p*(E.pitch||1),formant:f,lambat:lambat/cepat,noise:E.noise??.667,jeda}}); }); };
+    try{ v = await jalan(m); }
+    catch(e){ if (m!=='hd'||bahasa!=='id'||/dibatalkan/.test(e.message)) throw e; maju?.(0,'Beralih ke mesin Ringan'); v = await jalan('ringan'); hdGagal = true; W.hd?.terminate(); delete W.hd; cache.set(kunci(teks,s),v); return v; } }
   cache.set(k,v); if (cache.size>40) cache.delete(cache.keys().next().value); return v;
 }
 export const batalkanSuara = () => aktif?.batal();
