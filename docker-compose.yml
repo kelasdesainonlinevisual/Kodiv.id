@@ -1,0 +1,29 @@
+services:
+  kodiv:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TTS_API_URL: http://voicestudio:3900
+      TTS_API_KEY: ${TTS_API_KEY:?isi TTS_API_KEY di .env dengan kunci acak yang panjang}
+      DATABASE_PATH: /app/data/kodiv.sqlite
+      FILES_PATH: /app/data/audio
+    ports: ["127.0.0.1:4000:4000"]
+    volumes: ["kodiv-data:/app/data"]
+    depends_on: [voicestudio]
+  voicestudio:
+    # Untuk produksi, ganti "stable" dengan nomor versi tertentu.
+    image: ghcr.io/debpalash/voicestudio:stable
+    restart: unless-stopped
+    environment:
+      OMNIVOICE_API_KEY: ${TTS_API_KEY}
+      OMNIVOICE_SERVER_MODE: "1"
+      OMNIVOICE_DATA_DIR: /app/omnivoice_data
+      HF_HOME: /app/omnivoice_data/huggingface
+      OMNIVOICE_TTS_BACKEND: supertonic3
+    # Hanya bisa dibuka dari server itu sendiri, untuk memasang mesin suara.
+    ports: ["127.0.0.1:3900:3900"]
+    volumes: ["voicestudio-data:/app/omnivoice_data"]
+volumes:
+  kodiv-data:
+  voicestudio-data:
